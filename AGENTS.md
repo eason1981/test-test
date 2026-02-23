@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is a Rust project using Cargo. The codebase follows standard Rust idioms and conventions.
+This is a Rust project using Cargo with tokio for async runtime. The codebase implements a Unix socket client-server communication example.
 
 ---
 
@@ -11,7 +11,7 @@ This is a Rust project using Cargo. The codebase follows standard Rust idioms an
 ### Building the Project
 
 ```bash
-cargo build          # Compile the project in debug mode
+cargo build          # Compile in debug mode
 cargo build --release # Compile in release mode
 cargo check          # Type-check without full compilation
 ```
@@ -51,7 +51,7 @@ cargo doc --open     # Build and open in browser
 
 ### General Principles
 
-- Write idiomatic Rust using the 2024 edition (per Cargo.toml)
+- Write idiomatic Rust using edition 2024 (per Cargo.toml)
 - Keep functions small and focused (single responsibility)
 - Use meaningful variable and function names
 - Prefer explicitness over implicit behavior
@@ -60,7 +60,7 @@ cargo doc --open     # Build and open in browser
 
 - Run `cargo fmt` before committing
 - Follow Rust standard style (4 spaces for indentation)
-- Use visual delimiters for multi-line expressions (e.g., align with closing delimiter)
+- Use visual delimiters for multi-line expressions
 - Maximum line length: 100 characters (default rustfmt)
 
 ### Imports
@@ -68,12 +68,12 @@ cargo doc --open     # Build and open in browser
 ```rust
 // Order: std → external crates → local modules
 use std::collections::HashMap;
-use serde::Deserialize;
-use crate::module::MyStruct;
+use tokio::net::UnixListener;
+use crate::server::SOCKET_PATH;
 ```
 
 - Avoid wildcard imports (`use foo::*`)
-- Group imports by crate, use `use` statements (not `mod` + paths)
+- Group imports by crate, use `use` statements
 - Use absolute paths for project modules (`crate::`)
 
 ### Naming Conventions
@@ -86,25 +86,42 @@ use crate::module::MyStruct;
 | Enums | PascalCase | `enum Status { Active, Inactive }` |
 | Constants | SCREAMING_SNAKE_CASE | `const MAX_RETRIES: u32 = 3;` |
 | Traits | PascalCase | `trait Serializable {}` |
-| Types | PascalCase | `type Result<T> = std::result::Result<T, Error>;` |
 
 ### Error Handling
 
 - Use `Result<T, E>` for fallible operations
 - Prefer `?` operator over manual `match` for propagation
-- Create custom error types using `thiserror` or `anyhow` for complex error handling
-- Include context in errors using `context()` or custom error messages
+- Use `Box<dyn std::error::Error>` for simple cases, or custom error types for complex scenarios
 
 ```rust
-// Good
-fn read_config() -> Result<Config, ConfigError> {
-    let content = std::fs::read_to_string("config.toml")?;
-    Ok(toml::from_str(&content)?)
+// Good - async function with boxed error
+pub async fn start_server() -> Result<(), Box<dyn std::error::Error>> {
+    let listener = UnixListener::bind(path)?;
+    Ok(())
 }
 
-// Bad
-fn read_config() -> Result<Config, ()> {
-    // ... cryptic error handling
+// Good - client function with specific error
+pub async fn connect_and_send(msg: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let mut stream = UnixStream::connect(SOCKET_PATH).await?;
+    Ok(response)
+}
+```
+
+### Async/Await Patterns
+
+- Use `#[tokio::main]` for the main async entry point
+- Prefer `tokio::spawn` for concurrent tasks
+- Use `tokio::time::sleep` for delays instead of `std::thread::sleep`
+- Handle async I/O with `tokio::io::{AsyncBufReadExt, AsyncWriteExt}`
+
+```rust
+#[tokio::main]
+async fn main() {
+    let handle = tokio::spawn(async {
+        if let Err(e) = start_server().await {
+            eprintln!("Server error: {}", e);
+        }
+    });
 }
 ```
 
@@ -126,36 +143,38 @@ fn process<T: Iterator<Item = i32>>(iter: T) -> i32 {
 - Prefer borrowing over ownership when appropriate
 - Use `&mut` sparingly and locally
 - Use `Rc<RefCell<T>>` or `Arc<Mutex<T>>` for shared mutable state only when needed
-- Prefer value semantics (Copy/Clone) for simple types
 
 ### Testing
 
 - Write unit tests in `tests/` module or alongside source with `#[cfg(test)]`
 - Use descriptive test names: `#[test] fn test_something_behavior()`
-- Follow Arrange-Act-Assert pattern
-- Test edge cases and error conditions
+- Use `assert_eq!` for equality assertions with descriptive messages
 
 ```rust
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_empty_input_returns_zero() {
-        let result = calculate_sum(&[]);
-        assert_eq!(result, 0);
-    }
+#[test]
+fn test_server_responds_pong() {
+    let result = connect_and_send("ping").await;
+    assert_eq!(result.unwrap(), "pong");
 }
 ```
 
 ### Documentation
 
 - Document public APIs with `///` doc comments
-- Include examples in doc comments using ```rust
-```
- blocks
+- Include examples in doc comments using `rust` code blocks
 - Document `unsafe` functions with safety contracts
 - Use `//!` for module-level documentation
+
+---
+
+## Dependencies
+
+This project uses tokio with the following features:
+- `rt-multi-thread` - Multi-threaded runtime
+- `macros` - Procedural macros (`#[tokio::main]`)
+- `net` - Networking support (Unix sockets)
+- `io-util` - Async I/O utilities
+- `time` - Time utilities
 
 ---
 
@@ -165,12 +184,3 @@ mod tests {
 2. Run `cargo clippy` to catch common mistakes
 3. Run `cargo test` to verify correctness
 4. Run `cargo doc --open` to review public API documentation
-
----
-
-## Additional Notes
-
-- This project uses Rust edition 2024
-- No external dependencies are currently configured
-- Extend Cargo.toml with `[dev-dependencies]` for testing (e.g., `tokio`, `mockall`)
-- Consider adding `rust-toolchain.toml` for consistent Rust version across team

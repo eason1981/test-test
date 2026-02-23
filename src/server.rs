@@ -8,7 +8,7 @@ pub async fn start_server() -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new(SOCKET_PATH);
 
     if path.exists() {
-        std::fs::remove_file(path)?;
+        let _ = std::fs::remove_file(path);
     }
 
     let listener = UnixListener::bind(path)?;
